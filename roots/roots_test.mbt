@@ -84,4 +84,11 @@ test "find_extrema recovers global min and max of sin(5x) * exp(-x)" {
   inspect(Double::abs(ext.min_x - x_min_exact) < 1.0e-10, content="true")
   inspect(Double::abs(ext.min_val - min_exact) < 1.0e-11, content="true")
   inspect(ext.critical_points.length(), content="3")
+  // Regression test: decaying oscillatory function must recover all 4 roots.
+  let roots = @roots.find_roots(cf)
+  inspect(roots.length(), content="4")
+  for k = 0; k < 4; k = k + 1 {
+    let exact_r = k.to_double() * @math.PI / 5.0
+    inspect(Double::abs(roots[k] - exact_r) < 1.0e-11, content="true")
+  }
 }

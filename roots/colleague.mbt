@@ -298,7 +298,11 @@ fn find_roots_rec(
   depth : Int,
 ) -> Array[Double] raise @types.ApproxError {
   let dom = cf.domain()
-  let coeffs = @cheb.trim_coeffs(cf.coeffs(), 1.0e-12 * scale)
+  // Trim tiny tail noise before forming the colleague matrix; dividing by a
+  // ~1e-12 leading coefficient inflates the last column by 1e+11 and degrades
+  // Francis QR accuracy. Original full-precision `cf` is used in Newton polish.
+  let trim_tol = if depth >= 1 { 1.0e-9 * scale } else { 1.0e-10 * scale }
+  let coeffs = @cheb.trim_coeffs(cf.coeffs(), trim_tol)
   let d = coeffs.length() - 1
   if d <= 0 {
     return []
@@ -317,7 +321,8 @@ fn find_roots_rec(
     }
     return []
   }
-  if d > 24 && depth < 14 {
+  let lead_ratio = Double::abs(coeffs[d]) / scale
+  if (d > 24 || (d > 12 && lead_ratio < 1.0e-7 && depth < 3)) && depth < 14 {
     let mid = dom.midpoint()
     let (left_dom, right_dom) = dom.split(mid)
     let left_cf = @cheb.Chebfun::new(
@@ -374,6 +379,14 @@ pub fn find_roots(
   let scale = if norm > 1.0 { norm } else { 1.0 }
   let root_tol = tol * scale
   let raw = find_roots_rec(cf, df, root_tol, norm, 0)
+  // Include exact endpoint roots explicitly (small perturbations can push a
+  // boundary eigenvalue just outside [-1, 1] before Newton refinement).
+  if Double::abs(cf.eval(dom.a)) <= root_tol {
+    raw.push(dom.a)
+  }
+  if Double::abs(cf.eval(dom.b)) <= root_tol {
+    raw.push(dom.b)
+  }
   // Also refine against the original global `cf` in case subdivision ran.
   let refined : Array[Double] = []
   for r in raw {

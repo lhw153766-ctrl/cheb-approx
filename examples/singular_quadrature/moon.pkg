@@ -1,0 +1,7 @@
+import {
+  "lhw153766-ctrl/cheb-approx/types",
+  "lhw153766-ctrl/cheb-approx/quad",
+  "moonbitlang/core/math",
+}
+
+pkgtype(kind: "executable")
