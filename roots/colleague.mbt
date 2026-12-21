@@ -31,7 +31,7 @@ fn colleague_matrix(c : Array[Double], d : Int) -> Array[Double] {
 ///
 /// Returns only the real eigenvalues (ignoring complex-conjugate pairs with
 /// non-negligible imaginary part).
-fn hessenberg_real_eigenvalues(
+pub fn hessenberg_real_eigenvalues(
   h_in : Array[Double],
   n_in : Int,
 ) -> Array[Double] raise @types.ApproxError {
