@@ -1,4 +1,5 @@
 import {
   "lhw153766-ctrl/cheb-approx/types",
+  "lhw153766-ctrl/cheb-approx/cheb",
   "moonbitlang/core/math",
 }
