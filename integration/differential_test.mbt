@@ -215,3 +215,75 @@ test "AAA rational agrees with Chebfun on smooth functions and beats it on sharp
     content="true",
   )
 }
+
+///|
+test "v0.2.0 oscillatory, offset tanh-sinh, AAA-Lawson, and eigen BVP cross-checks" {
+  // 1. Offset Tanh-Sinh beats naive endpoint cancellation on 1/sqrt(1-x^2).
+  let unit = @types.Domain::unit()
+  let r_off = @quad.quad_tanh_sinh_offset(
+    (_, dl, dr) => 1.0 / Double::sqrt(dl * dr),
+    unit,
+    abs_tol=1.0e-13,
+    rel_tol=1.0e-13,
+  )
+  let r_std = @quad.quad_tanh_sinh(
+    x => 1.0 / Double::sqrt(1.0 - x * x),
+    unit,
+    abs_tol=1.0e-13,
+    rel_tol=1.0e-13,
+  )
+  inspect(
+    Double::abs(r_off.value - @math.PI) < Double::abs(r_std.value - @math.PI),
+    content="true",
+  )
+  inspect(Double::abs(r_off.value - @math.PI) < 1.0e-13, content="true")
+  // 2. Oscillatory Filon-CC agrees with Gauss-Kronrod for moderate omega.
+  let d = @types.Domain::new(0.0, 2.0)
+  let f = fn(x : Double) -> Double { @math.exp(-0.5 * x) / (1.0 + x * x) }
+  let (rc, rs) = @quad.quad_osc_pair(
+    f,
+    12.0,
+    d,
+    abs_tol=1.0e-11,
+    rel_tol=1.0e-11,
+  )
+  let gk_c = @quad.quad_gk(
+      x => f(x) * @math.cos(12.0 * x),
+      d,
+      abs_tol=1.0e-12,
+      rel_tol=1.0e-12,
+    ).value
+  let gk_s = @quad.quad_gk(
+      x => f(x) * @math.sin(12.0 * x),
+      d,
+      abs_tol=1.0e-12,
+      rel_tol=1.0e-12,
+    ).value
+  inspect(Double::abs(rc.value - gk_c) < 1.0e-10, content="true")
+  inspect(Double::abs(rs.value - gk_s) < 1.0e-10, content="true")
+  // 3. Sturm-Liouville eigenfunction satisfies u'' + lambda u = 0 via Chebfun calculus.
+  let pi_dom = @types.Domain::new(0.0, @math.PI)
+  let eig = @bvp.solve_eigen_bvp(
+    _ => -1.0,
+    _ => 0.0,
+    _ => 0.0,
+    pi_dom,
+    @bvp.BoundaryCond::Dirichlet(0.0),
+    @bvp.BoundaryCond::Dirichlet(0.0),
+    k=3,
+    n=37,
+  )
+  for i = 0; i < 3; i = i + 1 {
+    let lam = eig.eigenvalues[i]
+    let u = eig.eigenfunctions[i]
+    let u2 = u.diff_n(2)
+    // Check ODE residual pointwise at interior points independently.
+    for j = 1; j < 10; j = j + 1 {
+      let x = @math.PI * j.to_double() / 10.0
+      inspect(
+        Double::abs(-u2.eval(x) - lam * u.eval(x)) < 1.0e-7,
+        content="true",
+      )
+    }
+  }
+}

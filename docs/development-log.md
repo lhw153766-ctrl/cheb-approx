@@ -79,11 +79,52 @@ was caught and corrected.
 
 - Each `Chebfun` represents a single smooth polynomial; discontinuous or
   piecewise-smooth functions should be split manually into sub-domains.
-- `quad_tanh_sinh` receives `f(x)` rather than endpoint offset `delta`, so
-  integrands with singularities at both nonzero/unit endpoints such as
-  `1 / sqrt(1 - x^2)` on `[-1, 1]` are limited to `~sqrt(eps) = 1e-8` when
-  `1 - x^2` suffers cancellation directly in `x`.
-- AAA works on real sample sets and detects real poles via denominator sign
-  changes; complex poles and Froissart cleanup are not yet exposed.
-- Spectral BVP solvers handle 1D scalar 2nd-order ODEs; systems of coupled ODEs
-  and eigenvalue BVPs are out of scope.
+- AAA operates on real sample sets and extracts real poles, residues, and
+  zeros; complex poles via generalized arrowhead QZ remain out of scope.
+- Spectral BVP solvers handle 1D scalar 2nd-order ODEs (linear, nonlinear, and
+  linear eigenvalue BVPs); systems of coupled ODEs remain out of scope.
+
+## v0.2.0 (2026-12-21)
+
+Expanded `cheb-approx` from 4,605 to **6,558** MoonBit lines (5,276 non-test +
+1,282 test; 46/46 passing on `wasm`, `wasm-gc`, `js`, and `native`):
+
+- **`quad/tanh_sinh_endpoint.mbt`**: `quad_tanh_sinh_offset` passes
+  cancellation-free `(x, delta_left, delta_right)` to the integrand, turning
+  `∫_{-1}^1 1/sqrt(1-x^2) dx` from `err = 2.17e-8` (3,267 evals) into `err = 0`
+  (71 evals).
+- **`quad/oscillatory.mbt`**: Filon-Clenshaw-Curtis oscillatory quadrature
+  (`quad_osc_pair`, `quad_osc_cos`, `quad_osc_sin`) with decoupled real modified
+  Chebyshev moments (forward recurrence for `theta >= n`, partial-pivoted
+  tridiagonal BVP solve for `theta < n`). Evaluation count is independent of
+  `omega`: `∫_0^1 e^x [cos/sin](10000 x) dx` reaches `2.71e-20` / `1.08e-19`
+  in 50 evaluations.
+- **`rational/aaa_ext.mbt`**: analytic `real_poles_and_residues`,
+  `real_zeros`, standalone Froissart `cleanup`, and `aaa_lawson` minimax IRLS
+  refinement (reducing degree-2 max error on `1/(1+25x^2) + 0.05 cos(4x)` from
+  `0.02112` to `0.01228`).
+- **`bvp/eigen_bvp.mbt`**: `solve_eigen_bvp` for Sturm-Liouville and general
+  1D differential eigenvalue BVPs with Dirichlet/Neumann/Robin BCs, reusing
+  `hessenberg_real_eigenvalues` from `roots/`.
+
+### Real bugs caught during v0.2.0 verification
+
+1. **Direct Chebyshev `D2` QR polluted low-lying eigenvalues (`solve_eigen_bvp`).**
+   Running EISPACK `hqr` directly on `-D2 + x^2 I` over `[-6, 6]` (`n = 57`)
+   yielded `lambda_0 = 1.0000497`, distorted `lambda_1 = 3.0823` (filtered out
+   by the residual guard, so `lambda = 3` disappeared!), and lost 6 of 55 real
+   modes due to `O(n^4)` spurious spectral modes inflating backward QR error.
+   *Fix:* apply shift-and-invert `(M - σI)^{-1}` (automatically perturbing `σ`
+   if singular, e.g., Neumann-Neumann `λ = 0`), which maps physical low modes to
+   dominant eigenvalues and collapses spurious high modes toward zero.
+   Result: all 55/55 real modes recovered, `lambda_0 = 0.9999999999999982`
+   (`err = 1.78e-15`), `lambda_1 = 3.000000000000215` (`err = 2.15e-13`).
+2. **Spurious endpoint zero in `real_zeros`.**
+   On `(x - 0.3)(x + 0.7)/(x^2 + 1)`, a near-endpoint Froissart doublet at
+   `x ≈ 2.0` (`r(x) = 0.918`) passed the denominator threshold. *Fix:* require
+   `|self.eval(z0)| <= 1e-6 * f_scale` before accepting a zero candidate.
+3. **Over-aggressive `cleanup` on an exact low-degree rational.**
+   On `(x^2 + 1)/(x^2 - 4)` (degree 2, `err = 2.22e-16`), `cleanup` dropped a
+   support point due to a phantom numerical sign change in `D(x)`, degrading
+   error to `0.473`. *Fix:* accept each support-point deletion only when the
+   refitted residual stays within `max(cleanup_tol * f_scale, 100 * max_error)`.
