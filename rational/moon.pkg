@@ -1,3 +1,7 @@
 import {
   "lhw153766-ctrl/cheb-approx/types",
 }
+
+import {
+  "moonbitlang/core/math",
+} for "test"
