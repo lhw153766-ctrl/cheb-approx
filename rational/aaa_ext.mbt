@@ -544,3 +544,57 @@ pub fn aaa_lawson(
   }
   best
 }
+
+///|
+/// Analytic derivative `r'(x)` of the barycentric rational approximant.
+///
+/// Away from support points this evaluates
+/// `(N'(x) D(x) - N(x) D'(x)) / D(x)^2` with
+/// `N'(x) = -sum_j w_j f_j / (x - z_j)^2` and
+/// `D'(x) = -sum_j w_j / (x - z_j)^2`. At an exact support point `z_k` the
+/// removable singularity is evaluated via the barycentric limit
+/// `r'(z_k) = sum_{j != k} (w_j / w_k) (f_j - f_k) / (z_k - z_j)`,
+/// returning `0.0` when `w_k == 0`. Returns `0.0` for an empty approximant.
+pub fn AaaApprox::eval_deriv(self : AaaApprox, x : Double) -> Double {
+  let m = self.support_points.length()
+  if m == 0 {
+    return 0.0
+  }
+  // Exact support-point hit: evaluate the removable limit analytically.
+  for k = 0; k < m; k = k + 1 {
+    if x == self.support_points[k] {
+      let wk = self.weights[k]
+      if wk == 0.0 {
+        return 0.0
+      }
+      let zk = self.support_points[k]
+      let fk = self.support_values[k]
+      let mut sum = 0.0
+      for j = 0; j < m; j = j + 1 {
+        if j == k {
+          continue
+        }
+        let dz = zk - self.support_points[j]
+        if dz == 0.0 {
+          continue
+        }
+        sum = sum + self.weights[j] / wk * (self.support_values[j] - fk) / dz
+      }
+      return sum
+    }
+  }
+  let mut num = 0.0
+  let mut den = 0.0
+  let mut dnum = 0.0
+  let mut dden = 0.0
+  for j = 0; j < m; j = j + 1 {
+    let diff = x - self.support_points[j]
+    let term = self.weights[j] / diff
+    num = num + term * self.support_values[j]
+    den = den + term
+    let term2 = term / diff
+    dnum = dnum - term2 * self.support_values[j]
+    dden = dden - term2
+  }
+  (dnum * den - num * dden) / (den * den)
+}

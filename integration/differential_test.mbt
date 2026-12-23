@@ -287,3 +287,168 @@ test "v0.2.0 oscillatory, offset tanh-sinh, AAA-Lawson, and eigen BVP cross-chec
     }
   }
 }
+
+///|
+test "v0.3.0 PiecewiseChebfun integrals and roots cross-check quadrature" {
+  let unit = @types.Domain::unit()
+  let kink = fn(x : Double) -> Double { Double::abs(x - 0.3) }
+  let pf = @cheb.PiecewiseChebfun::new_splitting(kink, unit)
+  let r_gk = @quad.quad_gk(kink, unit, abs_tol=1.0e-12, rel_tol=1.0e-12)
+  inspect(r_gk.converged, content="true")
+  // Exact integral: (1.3^2 + 0.7^2) / 2 = 1.09.
+  inspect(Double::abs(pf.definite_integral() - 1.09) < 1.0e-10, content="true")
+  inspect(
+    Double::abs(pf.definite_integral() - r_gk.value) < 1.0e-10,
+    content="true",
+  )
+  // Continuous piecewise-smooth function vs two independent quadratures.
+  let f2 = fn(x : Double) -> Double {
+    if x < 0.0 {
+      x * x * x
+    } else {
+      x * x * x + x * x * x * x
+    }
+  }
+  let pf2 = @cheb.PiecewiseChebfun::new_splitting(f2, unit)
+  let r_ts = @quad.quad_tanh_sinh(f2, unit, abs_tol=1.0e-11, rel_tol=1.0e-11)
+  let r_gk2 = @quad.quad_gk(f2, unit, abs_tol=1.0e-11, rel_tol=1.0e-11)
+  inspect(r_ts.converged, content="true")
+  inspect(r_gk2.converged, content="true")
+  inspect(
+    Double::abs(pf2.definite_integral() - r_ts.value) < 1.0e-10,
+    content="true",
+  )
+  inspect(
+    Double::abs(pf2.definite_integral() - r_gk2.value) < 1.0e-10,
+    content="true",
+  )
+  // Piecewise roots and jump-discontinuity filtering.
+  let wave = fn(x : Double) -> Double { Double::abs(x - 0.5) - 0.2 }
+  let pfw = @cheb.PiecewiseChebfun::from_breaks(
+    wave,
+    [-1.0, 0.5, 1.0],
+    tol=1.0e-13,
+  )
+  let rs = @roots.find_roots_piecewise(pfw)
+  inspect(rs.length(), content="2")
+  inspect(Double::abs(rs[0] - 0.3) < 1.0e-10, content="true")
+  inspect(Double::abs(rs[1] - 0.7) < 1.0e-10, content="true")
+  let jump = fn(x : Double) -> Double { if x < 0.0 { x } else { 1.0 } }
+  let pfj = @cheb.PiecewiseChebfun::from_breaks(
+    jump,
+    [-1.0, 0.0, 1.0],
+    tol=1.0e-13,
+  )
+  inspect(@roots.find_roots_piecewise(pfj).length(), content="0")
+}
+
+///|
+test "v0.3.0 weighted Gauss rules cross-check independent quadrature" {
+  let unit = @types.Domain::unit()
+  let f = fn(x : Double) -> Double { @math.exp(x) * @math.cos(2.0 * x) }
+  // alpha = beta = 0 recovers Gauss-Legendre / adaptive Gauss-Kronrod.
+  let qj0 = @quad.quad_gauss_jacobi(f, 12, 0.0, 0.0)
+  let qgk = @quad.quad_gk(f, unit, abs_tol=1.0e-12, rel_tol=1.0e-12)
+  inspect(Double::abs(qj0 - qgk.value) < 1.0e-11, content="true")
+  // alpha = 1, beta = 0: polynomial weight (1 - x).
+  let qj1 = @quad.quad_gauss_jacobi(f, 12, 1.0, 0.0)
+  let qgk1 = @quad.quad_gk(
+    x => (1.0 - x) * f(x),
+    unit,
+    abs_tol=1.0e-12,
+    rel_tol=1.0e-12,
+  )
+  inspect(Double::abs(qj1 - qgk1.value) < 1.0e-11, content="true")
+  // Chebyshev special case weights sum to pi.
+  let (_, wc) = @quad.gauss_jacobi_rule(8, -0.5, -0.5)
+  let mut sumc = 0.0
+  for w in wc {
+    sumc = sumc + w
+  }
+  inspect(Double::abs(sumc - @math.PI) < 1.0e-11, content="true")
+  // Gauss-Laguerre vs independent semi-infinite transform.
+  let ql = @quad.quad_gauss_laguerre(x => @math.cos(x), 24)
+  let rl = @quad.quad_semi_inf_pos(
+    x => @math.exp(-x) * @math.cos(x),
+    0.0,
+    abs_tol=1.0e-10,
+    rel_tol=1.0e-10,
+  )
+  inspect(rl.converged, content="true")
+  inspect(Double::abs(ql - 0.5) < 1.0e-10, content="true")
+  inspect(Double::abs(ql - rl.value) < 1.0e-9, content="true")
+  // Gauss-Hermite vs independent full-line transform.
+  let sqpi = Double::sqrt(@math.PI)
+  let exact_h = sqpi * @math.exp(-0.25)
+  let qh = @quad.quad_gauss_hermite(x => @math.cos(x), 20)
+  let rh = @quad.quad_inf(
+    x => @math.exp(-x * x) * @math.cos(x),
+    abs_tol=1.0e-10,
+    rel_tol=1.0e-10,
+  )
+  inspect(rh.converged, content="true")
+  inspect(Double::abs(qh - exact_h) < 1.0e-10, content="true")
+  inspect(Double::abs(qh - rh.value) < 1.0e-9, content="true")
+}
+
+///|
+test "v0.3.0 AAA analytic derivative matches Chebfun and central differences" {
+  let d = @types.Domain::new(-1.0, 1.0)
+  let g = fn(x : Double) -> Double { @math.exp(x) * @math.cos(x) }
+  let aaa = @rational.aaa_function(g, d, n_samples=150, tol=1.0e-12)
+  let cf = @cheb.Chebfun::new(g, domain=d, tol=1.0e-13)
+  let dcf = cf.diff()
+  let h = 1.0e-6
+  for k = 1; k <= 8; k = k + 1 {
+    let x = -1.0 + 0.2 * k.to_double()
+    let ad = aaa.eval_deriv(x)
+    let cd = (aaa.eval(x + h) - aaa.eval(x - h)) / (2.0 * h)
+    inspect(Double::abs(ad - cd) < 1.0e-6, content="true")
+    inspect(Double::abs(ad - dcf.eval(x)) < 1.0e-7, content="true")
+  }
+  // Exact rational 1/(1 + x) including an exact support-point derivative.
+  let d01 = @types.Domain::new(0.0, 1.0)
+  let rat = fn(x : Double) -> Double { 1.0 / (1.0 + x) }
+  let ar = @rational.aaa_function(
+    rat,
+    d01,
+    n_samples=80,
+    tol=1.0e-13,
+    max_terms=10,
+  )
+  for k = 1; k <= 8; k = k + 1 {
+    let x = 0.1 * k.to_double()
+    let exact = -1.0 / ((1.0 + x) * (1.0 + x))
+    inspect(Double::abs(ar.eval_deriv(x) - exact) < 1.0e-9, content="true")
+  }
+  let sup = ar.support_points()
+  let z = sup[0]
+  let dz = ar.eval_deriv(z)
+  inspect(@types.is_finite(dz), content="true")
+  inspect(
+    Double::abs(dz + 1.0 / ((1.0 + z) * (1.0 + z))) < 1.0e-9,
+    content="true",
+  )
+}
+
+///|
+test "v0.3.0 quad_2d matches closed forms and separable products" {
+  let d01 = @types.Domain::new(0.0, 1.0)
+  let r1 = @quad.quad_2d((x, y) => x * x + y * y, d01, d01)
+  inspect(r1.converged, content="true")
+  inspect(Double::abs(r1.value - 2.0 / 3.0) < 1.0e-10, content="true")
+  let r2 = @quad.quad_2d((x, y) => @math.exp(x + y), d01, d01)
+  let exact_e = (@math.exp(1.0) - 1.0) * (@math.exp(1.0) - 1.0)
+  inspect(r2.converged, content="true")
+  inspect(Double::abs(r2.value - exact_e) < 1.0e-10, content="true")
+  let xd = @types.Domain::new(0.0, @math.PI)
+  let yd = @types.Domain::new(0.0, 0.5 * @math.PI)
+  let sinx = fn(x : Double) -> Double { @math.sin(x) }
+  let cosy = fn(y : Double) -> Double { @math.cos(y) }
+  let r3 = @quad.quad_2d((x, y) => sinx(x) * cosy(y), xd, yd)
+  let ix = @quad.quad_gk(sinx, xd, abs_tol=1.0e-12, rel_tol=1.0e-12)
+  let iy = @quad.quad_gk(cosy, yd, abs_tol=1.0e-12, rel_tol=1.0e-12)
+  inspect(r3.converged, content="true")
+  inspect(Double::abs(r3.value - ix.value * iy.value) < 1.0e-10, content="true")
+  inspect(Double::abs(r3.value - 2.0) < 1.0e-10, content="true")
+}
