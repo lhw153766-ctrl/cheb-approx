@@ -293,3 +293,22 @@ Coverage after `moon test --target wasm --enable-coverage`:
 
 Library packages total **2,391 / 2,497** coverable lines (95.8%); the raw
 full-summary total including the executable example sources is 2,391 / 2,770.
+
+## v0.3.1 (2026-12-23)
+
+### Real cross-platform bug caught by Windows MSVC CI
+
+- **1-ULP break-point rounding bypassed jump pseudo-root filtering in
+  `find_roots_piecewise` (`roots/piecewise_roots.mbt`).** On GitHub Actions
+  `windows-latest` (`native` target compiled with MSVC), `round4_v03_test.mbt`
+  failed on `half_jump(x) = x - 0.3` (`x < 0.3`), `2.0` (`x >= 0.3`) over
+  `[-1, 0.3, 1]`, returning 1 root instead of 0 while passing on `wasm`,
+  `wasm-gc`, `js`, and Linux `native`. Because MSVC `libm` rounding made
+  `piece(0).eval(0.3)` slightly positive (`~1e-16`), Newton polish stepped
+  1 ULP left to `0.29999999999999993 < 0.3`; `pf.locate` then routed that
+  candidate back to piece 0 (where `pf.eval(r) ≈ 0`) instead of piece 1
+  (`2.0`). *Fix:* snap candidate roots lying within floating-point rounding
+  radius `min(1e-2 * seg_len, max(1e-12 * (1 + |b|), 1e-11 * seg_len))` of an
+  interior break `b` to exact `b` before verifying `|pf.eval(r)| <= root_tol`.
+  Added regression tests across non-dyadic breaks (`0.1`, `0.3`, `0.7`) for
+  both left-jump pseudo-roots and right-continuous true break roots.

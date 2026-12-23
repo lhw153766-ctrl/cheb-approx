@@ -32,11 +32,42 @@ pub fn find_roots_piecewise(
   }
   let eff_scale = if scale > 1.0 { scale } else { 1.0 }
   let root_tol = tol * eff_scale
+  let breaks = pf.breaks()
   let candidates : Array[Double] = []
   for i = 0; i < n; i = i + 1 {
+    let left_b = breaks[i]
+    let right_b = breaks[i + 1]
+    let seg_len = right_b - left_b
     let rs = find_roots(pf.piece(i), tol~)
     for r in rs {
-      candidates.push(r)
+      let mut snapped = r
+      // Snap roots within floating-point rounding radius of an interior break
+      // to the exact break coordinate. Otherwise a 1-ULP platform difference
+      // (e.g. MSVC vs GCC/WASM libm rounding) can push a break root slightly
+      // to the left of `breaks[k]`, routing `pf.eval(r)` to the wrong piece.
+      if i > 0 {
+        let eps_l = 1.0e-12 * (1.0 + Double::abs(left_b))
+        let rel_l = 1.0e-11 * seg_len
+        let mut snap = if eps_l > rel_l { eps_l } else { rel_l }
+        if snap > 1.0e-2 * seg_len {
+          snap = 1.0e-2 * seg_len
+        }
+        if Double::abs(snapped - left_b) <= snap {
+          snapped = left_b
+        }
+      }
+      if i + 1 < n {
+        let eps_r = 1.0e-12 * (1.0 + Double::abs(right_b))
+        let rel_r = 1.0e-11 * seg_len
+        let mut snap = if eps_r > rel_r { eps_r } else { rel_r }
+        if snap > 1.0e-2 * seg_len {
+          snap = 1.0e-2 * seg_len
+        }
+        if Double::abs(snapped - right_b) <= snap {
+          snapped = right_b
+        }
+      }
+      candidates.push(snapped)
     }
   }
   if candidates.length() == 0 {

@@ -1,6 +1,6 @@
 # cheb-approx
 
-[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-0.3.0-blue)](https://mooncakes.io/docs/lhw153766-ctrl/cheb-approx)
+[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-0.3.1-blue)](https://mooncakes.io/docs/lhw153766-ctrl/cheb-approx)
 [![CI](https://github.com/lhw153766-ctrl/cheb-approx/actions/workflows/ci.yml/badge.svg)](https://github.com/lhw153766-ctrl/cheb-approx/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -10,10 +10,10 @@ approximation with analytic derivatives, and 1D spectral boundary-value problem
 (BVP) solvers in pure MoonBit. Zero dependencies beyond `moonbitlang/core`;
 runs identically on `wasm`, `wasm-gc`, `js`, and `native`.
 
-Package `lhw153766-ctrl/cheb-approx@0.3.0`.
+Package `lhw153766-ctrl/cheb-approx@0.3.1`.
 
-6,103 lines of non-test MoonBit across 6 library packages plus 499 lines across
-5 runnable examples, and 4,874 lines of tests (including the `integration/`
+6,134 lines of non-test MoonBit across 6 library packages plus 499 lines across
+5 runnable examples, and 4,899 lines of tests (including the `integration/`
 differential suite and the `audit/` adversarial suites): **88 tests** passing
 on `wasm`, `wasm-gc`, `js`, and `native`.
 
@@ -64,7 +64,7 @@ including the executable example sources the raw report total is 2,391 / 2,770.
 
 ```text
 import {
-  "lhw153766-ctrl/cheb-approx@0.3.0",
+  "lhw153766-ctrl/cheb-approx@0.3.1",
 }
 ```
 

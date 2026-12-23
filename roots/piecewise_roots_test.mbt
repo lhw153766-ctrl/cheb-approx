@@ -57,6 +57,31 @@ test "find_roots_piecewise filters jump-discontinuity pseudo-roots" {
   )
   let rj = @roots.find_roots_piecewise(pf_jump)
   inspect(rj.length(), content="0")
+  // Non-dyadic breaks with both positive and negative slopes on the left
+  // branch (guards against 1-ULP libm shifts landing just left of the break).
+  for b in [0.1, 0.3, 0.7] {
+    let pos_left = @cheb.PiecewiseChebfun::from_breaks(
+      x => if x < b { x - b } else { 2.0 },
+      [-1.0, b, 1.0],
+      tol=1.0e-13,
+    )
+    inspect(@roots.find_roots_piecewise(pos_left).length(), content="0")
+    let neg_left = @cheb.PiecewiseChebfun::from_breaks(
+      x => if x < b { b - x } else { 2.0 },
+      [-1.0, b, 1.0],
+      tol=1.0e-13,
+    )
+    inspect(@roots.find_roots_piecewise(neg_left).length(), content="0")
+    // Right-continuous true root at a jump break must be preserved.
+    let right_root = @cheb.PiecewiseChebfun::from_breaks(
+      x => if x < b { 2.0 } else { x - b },
+      [-1.0, b, 1.0],
+      tol=1.0e-13,
+    )
+    let rr = @roots.find_roots_piecewise(right_root)
+    inspect(rr.length(), content="1")
+    inspect(Double::abs(rr[0] - b) < 1.0e-12, content="true")
+  }
 }
 
 ///|
