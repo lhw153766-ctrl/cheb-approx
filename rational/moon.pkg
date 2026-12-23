@@ -4,4 +4,6 @@ import {
 
 import {
   "moonbitlang/core/math",
+  "moonbitlang/core/bench",
+  "lhw153766-ctrl/cheb-approx/cheb",
 } for "test"

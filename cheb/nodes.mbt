@@ -36,10 +36,24 @@ pub fn cheb_points_on(
   n : Int,
   domain : @types.Domain,
 ) -> Array[Double] raise @types.ApproxError {
-  let unit = cheb_points(n)
+  if n < 1 || n > @types.MAX_DEGREE + 1 {
+    raise @types.ApproxError::InvalidDegree(n)
+  }
+  if n == 1 {
+    return [domain.from_unit(0.0)]
+  }
+  let m = n - 1
   let out : Array[Double] = Array::make(n, 0.0)
+  let pi = @math.PI
+  let md = m.to_double()
   for j = 0; j < n; j = j + 1 {
-    out[j] = domain.from_unit(unit[j])
+    let t = @math.sin(pi * (m - 2 * j).to_double() / (2.0 * md))
+    out[j] = domain.from_unit(t)
+  }
+  out[0] = domain.from_unit(1.0)
+  out[m] = domain.from_unit(-1.0)
+  if m % 2 == 0 {
+    out[m / 2] = domain.from_unit(0.0)
   }
   out
 }

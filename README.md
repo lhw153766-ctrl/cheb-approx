@@ -11,8 +11,8 @@ MoonBit. Zero dependencies beyond `moonbitlang/core`; runs identically on
 
 Package `lhw153766-ctrl/cheb-approx@0.2.0`.
 
-5,327 lines of non-test MoonBit across 6 library packages and 4 runnable
-examples, plus 3,163 lines of tests (60 tests passing on `wasm`, `wasm-gc`, `js`,
+5,341 lines of non-test MoonBit across 6 library packages and 4 runnable
+examples, plus 3,416 lines of tests (60 tests passing on `wasm`, `wasm-gc`, `js`,
 and `native`).
 
 ## Packages
@@ -105,6 +105,80 @@ Nonlinear Bratu BVP: u'' + exp(u) = 0, u(0)=u(1)=0
 ```
 
 All four examples are self-contained and reproducible from the repository root.
+
+## Performance
+
+Measured 2026-12-23 with `moon bench --target wasm-gc --release`, one package at
+a time (`-p lhw153766-ctrl/cheb-approx/<pkg>`). Values are the mean ± σ printed
+by the benchmark tool.
+
+### Chebyshev transforms and evaluation (`cheb`)
+
+| benchmark | time (mean ± σ) |
+|---|---|
+| `dct1_direct n=16` | 3.16 µs ± 166.62 ns |
+| `dct1_fast n=16` | 524.46 ns ± 17.08 ns |
+| `dct1_direct n=64` | 52.56 µs ± 2.01 µs |
+| `dct1_fast n=64` | 2.23 µs ± 42.80 ns |
+| `dct1_direct n=256` | 1.15 ms ± 293.47 µs |
+| `dct1_fast n=256` | 12.72 µs ± 3.57 µs |
+| `dct1_direct n=1024` | 23.69 ms ± 1.74 ms |
+| `dct1_fast n=1024` | 69.23 µs ± 9.91 µs |
+| `clenshaw_eval degree 128` | 229.81 ns ± 6.98 ns |
+| `barycentric_eval degree 128` | 268.67 ns ± 22.80 ns |
+
+Here `n` is the number of polynomial intervals, so `dct1_fast` uses
+`N = n + 1` points with `n` a power of two (17, 65, 257, 1025 values).
+
+### Quadrature (`quad`)
+
+Integrand `exp(-x^2) cos(3x)` on `[-1, 1]` (`tol = 1e-11`); oscillatory case
+`exp(x)` on `[0, 1]` with `omega = 20`.
+
+| benchmark | time (mean ± σ) |
+|---|---|
+| `quad_gl n=32` | 106.63 µs ± 1.88 µs |
+| `quad_gk` | 2.43 µs ± 80.84 ns |
+| `quad_cc` | 36.31 µs ± 1.89 µs |
+| `quad_tanh_sinh` | 6.14 µs ± 85.58 ns |
+| `quad_tanh_sinh_offset` | 6.55 µs ± 262.44 ns |
+| `quad_osc_pair, omega=20` | 7.03 µs ± 355.87 ns |
+
+### Rational approximation on the Runge spike (`rational`)
+
+`f(x) = 1 / (1 + 1000 x^2)` on `[-1, 1]`, 201 uniform samples for AAA;
+evaluation at `x = 0.123456789`.
+
+| benchmark | time (mean ± σ) |
+|---|---|
+| `aaa construct (201 samples)` | 19.38 µs ± 619.87 ns |
+| `aaa_lawson construct (201 samples)` | 522.52 µs ± 4.93 µs |
+| `Chebfun::new construct` | 68.78 µs ± 5.03 µs |
+| `aaa eval` | 11.56 ns ± 2.35 ns |
+| `aaa_lawson eval` | 10.40 ns ± 1.02 ns |
+| `Chebfun eval` | 979.72 ns ± 18.09 ns |
+
+### BVP solvers (`bvp`)
+
+| benchmark | time (mean ± σ) |
+|---|---|
+| `solve_linear_bvp u''-u=0 on [0,1]` | 12.70 µs ± 483.36 ns |
+| `solve_nonlinear_bvp Bratu on [0,1], n=33` | 133.42 µs ± 2.98 µs |
+| `solve_eigen_bvp -u''=lambda u on [0,pi], k=4, n=37` | 1.30 ms ± 34.19 µs |
+
+### Local hotspot optimization (no semantic or precision change)
+
+`cheb_points_on` now computes and maps the Chebyshev-Lobatto nodes directly
+into the target domain, instead of allocating an intermediate unit-domain
+node array and mapping it in a second loop. The arithmetic per node is
+unchanged. Measured before → after on the same machine (`wasm-gc --release`):
+
+| benchmark | before | after |
+|---|---|---|
+| `Chebfun::new` construct Runge spike | 72.62 µs | 68.78 µs |
+| `solve_linear_bvp u''-u=0 on [0,1]` | 13.38 µs | 12.70 µs |
+| `solve_nonlinear_bvp Bratu on [0,1], n=33` | 141.49 µs | 133.42 µs |
+| `solve_eigen_bvp -u''=lambda u on [0,pi], k=4, n=37` | 1.33 ms | 1.30 ms |
 
 ## Non-goals
 
