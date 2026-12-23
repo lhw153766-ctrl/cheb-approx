@@ -1,0 +1,10 @@
+import {
+  "lhw153766-ctrl/cheb-approx/types",
+  "lhw153766-ctrl/cheb-approx/cheb",
+  "lhw153766-ctrl/cheb-approx/roots",
+  "lhw153766-ctrl/cheb-approx/quad",
+  "lhw153766-ctrl/cheb-approx/rational",
+  "moonbitlang/core/math",
+}
+
+pkgtype(kind: "executable")

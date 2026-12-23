@@ -78,7 +78,9 @@ was caught and corrected.
 ## Known limitations
 
 - Each `Chebfun` represents a single smooth polynomial; discontinuous or
-  piecewise-smooth functions should be split manually into sub-domains.
+  piecewise-smooth functions need multiple domains. (v0.3.0 adds
+  `PiecewiseChebfun` with explicit breaks and automatic splitting for exactly
+  this case; the v0.1 limitation above describes the original `Chebfun` type.)
 - AAA operates on real sample sets and extracts real poles, residues, and
   zeros; complex poles via generalized arrowhead QZ remain out of scope.
 - Spectral BVP solvers handle 1D scalar 2nd-order ODEs (linear, nonlinear, and
@@ -199,3 +201,95 @@ public API (private helper guards, exact-zero branches, or the large-array
   NonFinite-to-DivisionByZero catch, `standard_chop` plateau/cutoff branches,
   `barycentric_eval` overflow, all Clenshaw-Curtis/Gauss-Legendre validation
   paths, and infinite-interval overflow clipping.
+
+## v0.3.0 (2026-12-23)
+
+Expanded `cheb-approx` to **11,476** MoonBit lines (6,103 non-test library +
+499 example lines, and 4,874 test lines across unit, `integration/`, and
+`audit/` suites); **88 tests** pass on `wasm`, `wasm-gc`, `js`, and `native`.
+
+- **`cheb/piecewise.mbt`**: `PiecewiseChebfun` with explicit breaks
+  (`from_breaks`) and recursive automatic splitting (`new_splitting`) for
+  kinks, jumps, and boundary layers. Supports `add`, `sub`, `scale`, `diff`,
+  `cumsum`, `definite_integral`, `eval`, `piece`, `breaks`. On
+  `|x| + Heaviside(x - 0.5)` auto-splitting produces 17 pieces and reaches
+  `7.75e-15` max error away from the jump with integral exactly `1.5`.
+- **`roots/piecewise_roots.mbt`**: `find_roots_piecewise` solves each piece,
+  merges/deduplicates roots at breaks, and rejects pseudo-roots from jump
+  one-sided limits by verifying `|pf.eval(r)| <= tol * scale`. A jump at
+  `x = 0.3` produces a left-piece pseudo-root that is filtered out, leaving only
+  the true root `x = 0.6`.
+- **`quad/gauss_weighted.mbt`**: Golub-Welsch weighted Gauss rules —
+  `gauss_jacobi_rule`, `gauss_laguerre_rule`, `gauss_hermite_rule` plus
+  integrators `quad_gauss_jacobi`, `quad_gauss_laguerre`, `quad_gauss_hermite`.
+  Weight normalization uses a Lanczos `lgamma` for `Gamma(alpha+1)`,
+  `Gamma(beta+1)`, and `Gamma(alpha+beta+2)`. Example errors: Jacobi `(1-x)x^4`
+  `1.28e-15`, Chebyshev `sqrt(1-x^2)` `2.22e-16`, Laguerre `e^-x cos x`
+  `5.55e-17`, Hermite `e^-x^2 cos x` `1.11e-15`.
+- **`quad/quad2d.mbt`**: `quad_2d` nests adaptive Gauss-Kronrod quadrature on a
+  rectangle, splitting the absolute/relative tolerance budget between outer and
+  inner integrals and propagating inner error estimates. Example:
+  `int_0^1 int_0^1 exp(x+y)` gives error `0` in 225 evaluations;
+  `int_0^pi int_0^(pi/2) sin(x)cos(y)` gives error `4.44e-16`.
+- **`rational/aaa_ext.mbt`**: added `AaaApprox::eval_deriv`, differentiating the
+  barycentric rational form analytically and evaluating the limiting formula at
+  exact support points (support point `z = 0` of `1/(1+x)` gives `r'(0) = -1`,
+  error `0`; `r'(0.37)` error `0`).
+- **`examples/piecewise_and_weighted_quad`**: fifth runnable example exercising
+  all of the above.
+
+### Real bug caught during v0.3.0 verification
+
+- **Endless refinement of tiny-magnitude smooth pieces in `PiecewiseChebfun`
+  splitting.** On functions where a smooth segment has values orders of
+  magnitude smaller than the global function or coordinate scale, the segment's
+  Chebyshev coefficients are dominated at the noise level by coordinate
+  rounding (`~eps * |x|`), and a purely relative `standard_chop` threshold at
+  `tol = 1e-13` could not detect a settled tail. The piece kept doubling its
+  grid until budget exhaustion and `new_splitting` kept subdividing a perfectly
+  smooth region. *Fix:* `estimate_floor_abs` samples the global function/domain
+  scale and sets an absolute noise floor `1e-15 * (1 + scale + coord)`;
+  `build_from_vals` raises the chop tolerance to `max(tol, floor_abs /
+  coeff_scale)` (capped at `0.25`) and short-circuits pieces whose entire
+  coefficient scale is below the floor, and the exhausted-budget fallback trims
+  coefficients at `max(tol * scale, floor_abs)`. The example now splits only at
+  the cusp and the jump (17 pieces) and the audit's near-zero constant/smooth
+  cases converge without hitting the split budget.
+
+### Adversarial audit round 4 (2026-12-23)
+
+Added `audit/round4_v03_test.mbt` (6 tests) targeting the new v0.3.0 surface:
+
+- `PiecewiseChebfun::from_breaks` invalid/duplicate/non-finite break lists,
+  invalid `tol`/`degree`, NaN/Inf values, extreme narrow/wide segments,
+  `max_degree = 1` fallback, and near-zero constant noise-floor chopping.
+- `new_splitting` argument validation, split-budget exhaustion, NaN input,
+  smooth oscillatory function that must not split, endpoint anomaly repair,
+  bad left/right endpoint values, jumps, extrapolation outside the domain,
+  duplicate-break merging, mismatched `add`/`sub`, non-finite `scale`, and
+  piecewise `cumsum`/`diff`.
+- `find_roots_piecewise` extreme domains, jump pseudo-root filtering, zero
+  function, and invalid tolerance.
+- Weighted Gauss rules: invalid parameters (`alpha <= -1`, `beta <= -1`,
+  `n < 1`/`n > 1024`), NaN/Inf, overflow-sized parameters, and non-finite
+  integrands.
+- `quad_2d` invalid tolerances and non-finite integrand values.
+- `AaaApprox::eval_deriv` on an empty approximant (constructed via `aaa` and
+  cleared support data), zero-weight support-point limit, and exact derivatives
+  at support and non-support points.
+
+No new library-level bug was uncovered by round 4: all edge cases either
+returned the documented value or raised a clear `ApproxError`.
+
+Coverage after `moon test --target wasm --enable-coverage`:
+
+| File | Covered |
+|---|---|
+| `quad/quad2d.mbt` | 16/16 (100.0%) |
+| `quad/gauss_weighted.mbt` | 99/101 (98.0%) |
+| `cheb/piecewise.mbt` | 268/284 (94.4%) |
+| `roots/piecewise_roots.mbt` | 35/38 (92.1%) |
+| `rational/aaa_ext.mbt` | 253/281 (90.0%) |
+
+Library packages total **2,391 / 2,497** coverable lines (95.8%); the raw
+full-summary total including the executable example sources is 2,391 / 2,770.

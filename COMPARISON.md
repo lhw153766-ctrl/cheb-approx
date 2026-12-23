@@ -48,3 +48,21 @@ cross-verifies every major module against an independent method:
 4. **Roots vs fine-grid sign-change bracketing** and extrema vs `f'`.
 5. **Spectral BVP vs independent 2nd-order finite-difference Thomas solver**.
 6. **AAA rational vs Chebfun** on smooth functions and sharp Runge peaks.
+
+## v0.3.0 capability additions (in-tree, 2026-12-23)
+
+The 0.3.0 development line extends the library inside the same checked
+capability areas, with no new external dependency:
+
+- `PiecewiseChebfun` automatic splitting (`new_splitting`, `from_breaks`) and
+  piecewise calculus/algebra — the 2026-12-19 scan found no MoonBit module with
+  adaptive piecewise Chebyshev splitting.
+- Jump-aware `find_roots_piecewise`, filtering pseudo-roots at discontinuities.
+- Golub-Welsch weighted Gauss-Jacobi, Gauss-Laguerre, and Gauss-Hermite rules
+  (both integrators and node/weight accessors).
+- Nested 2D adaptive Gauss-Kronrod quadrature (`quad_2d`).
+- Analytic derivative evaluation for AAA rational approximants
+  (`AaaApprox::eval_deriv`), including exact support points.
+
+The registry-wide scan quoted above remains the latest full query; no claim is
+made that the v0.3.0 names were re-searched across the live registry.

@@ -1,30 +1,57 @@
 # cheb-approx
 
-[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-0.2.0-blue)](https://mooncakes.io/docs/lhw153766-ctrl/cheb-approx)
+[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-0.3.0-blue)](https://mooncakes.io/docs/lhw153766-ctrl/cheb-approx)
 [![CI](https://github.com/lhw153766-ctrl/cheb-approx/actions/workflows/ci.yml/badge.svg)](https://github.com/lhw153766-ctrl/cheb-approx/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Chebyshev spectral function approximation, adaptive quadrature, AAA rational
-approximation, and 1D spectral boundary-value problem (BVP) solvers in pure
-MoonBit. Zero dependencies beyond `moonbitlang/core`; runs identically on
-`wasm`, `wasm-gc`, `js`, and `native`.
+Chebyshev spectral function approximation (adaptive `Chebfun` and automatic
+piecewise splitting), adaptive and weighted quadrature, AAA rational
+approximation with analytic derivatives, and 1D spectral boundary-value problem
+(BVP) solvers in pure MoonBit. Zero dependencies beyond `moonbitlang/core`;
+runs identically on `wasm`, `wasm-gc`, `js`, and `native`.
 
-Package `lhw153766-ctrl/cheb-approx@0.2.0`.
+Package `lhw153766-ctrl/cheb-approx@0.3.0`.
 
-5,341 lines of non-test MoonBit across 6 library packages and 4 runnable
-examples, plus 3,416 lines of tests (60 tests passing on `wasm`, `wasm-gc`, `js`,
-and `native`).
+6,103 lines of non-test MoonBit across 6 library packages plus 499 lines across
+5 runnable examples, and 4,874 lines of tests (including the `integration/`
+differential suite and the `audit/` adversarial suites): **88 tests** passing
+on `wasm`, `wasm-gc`, `js`, and `native`.
 
 ## Packages
 
 | Package | Contents |
 |---|---|
 | `types` | `ApproxError`, validated `Domain` affine mapping (`[a, b] <-> [-1, 1]`), tolerance & finiteness guards |
-| `cheb` | Chebyshev-Lobatto nodes, barycentric weights & evaluation, direct `O(n^2)` and fast radix-2 FFT `O(n log n)` DCT-I, Clenshaw evaluation, adaptive `Chebfun` (`standard_chop`), algebra (`add`/`sub`/`mul`/`div`/`map`/`compose`), spectral calculus (`diff`, `diff_n`, `cumsum`, `definite_integral`) |
-| `roots` | Global rootfinding via Chebyshev colleague matrix + EISPACK `hqr` implicit double-shift QR + Boyd bisection + Newton polish, plus `find_extrema` |
-| `quad` | Golub-Welsch Gauss-Legendre (`quad_gl`), adaptive Gauss-Kronrod `G7-K15` (`quad_gk`), Wynn-accelerated `quad_qags`, infinite/semi-infinite transforms (`quad_inf`, `quad_semi_inf_pos`, `quad_semi_inf_neg`), nested adaptive Clenshaw-Curtis (`quad_cc`), cancellation-free Tanh-Sinh (`quad_tanh_sinh` and endpoint-offset `quad_tanh_sinh_offset`), and Filon-Clenshaw-Curtis oscillatory integration (`quad_osc_pair`, `quad_osc_cos`, `quad_osc_sin`) |
-| `rational` | Nakatsukasa-Sete-Trefethen AAA barycentric rational approximation with one-sided Jacobi SVD, AAA-Lawson minimax IRLS (`aaa_lawson`), standalone Froissart-doublet cleanup (`cleanup`), analytic pole/residue extraction (`real_poles`, `real_poles_and_residues`), and real zeros (`real_zeros`) |
+| `cheb` | Chebyshev-Lobatto nodes, barycentric weights & evaluation, direct `O(n^2)` and fast radix-2 FFT `O(n log n)` DCT-I, Clenshaw evaluation, adaptive `Chebfun` (`standard_chop`), algebra (`add`/`sub`/`mul`/`div`/`map`/`compose`), spectral calculus (`diff`, `diff_n`, `cumsum`, `definite_integral`), and `PiecewiseChebfun` (explicit breaks `from_breaks`, automatic kink/jump splitting `new_splitting`, piecewise `add`/`sub`/`scale`/`diff`/`cumsum`/`definite_integral`) |
+| `roots` | Global rootfinding via Chebyshev colleague matrix + EISPACK `hqr` implicit double-shift QR + Boyd bisection + Newton polish, `find_extrema`, and jump-aware `find_roots_piecewise` |
+| `quad` | Golub-Welsch Gauss-Legendre (`quad_gl`), adaptive Gauss-Kronrod `G7-K15` (`quad_gk`), Wynn-accelerated `quad_qags`, infinite/semi-infinite transforms (`quad_inf`, `quad_semi_inf_pos`, `quad_semi_inf_neg`), nested adaptive Clenshaw-Curtis (`quad_cc`), cancellation-free Tanh-Sinh (`quad_tanh_sinh` and endpoint-offset `quad_tanh_sinh_offset`), Filon-Clenshaw-Curtis oscillatory integration (`quad_osc_pair`, `quad_osc_cos`, `quad_osc_sin`), weighted Gauss-Jacobi / Laguerre / Hermite rules (`quad_gauss_jacobi`, `quad_gauss_laguerre`, `quad_gauss_hermite`, and `gauss_*_rule` nodes/weights), and nested 2D Gauss-Kronrod (`quad_2d`) |
+| `rational` | Nakatsukasa-Sete-Trefethen AAA barycentric rational approximation with one-sided Jacobi SVD, AAA-Lawson minimax IRLS (`aaa_lawson`), standalone Froissart-doublet cleanup (`cleanup`), analytic evaluation and derivatives (`eval`, `eval_deriv`), analytic pole/residue extraction (`real_poles`, `real_poles_and_residues`), and real zeros (`real_zeros`) |
 | `bvp` | Trefethen Chebyshev spectral differentiation matrix, `BoundaryCond` (`Dirichlet`/`Neumann`/`Robin`), adaptive linear BVP solver (`solve_linear_bvp`), damped Newton nonlinear BVP solver (`solve_nonlinear_bvp`), and shift-and-invert Sturm-Liouville / spectral eigenvalue BVP solver (`solve_eigen_bvp`) |
+
+## What's new in 0.3.0
+
+- **Piecewise Chebyshev auto-splitting** (`cheb/piecewise.mbt`): `PiecewiseChebfun::new_splitting` recursively splits only where one smooth piece cannot meet `tol` within `max_piece_degree`, handling kinks, jumps, and boundary layers; `from_breaks` builds a partition directly. Supports `add`, `sub`, `scale`, `diff`, `cumsum`, `definite_integral`, `eval`, `breaks`, `piece`, `num_pieces`. A global-scale absolute noise floor prevents endless splitting of tiny-magnitude smooth pieces. On `|x| + Heaviside(x - 0.5)` it produces 17 pieces, evaluates to `7.75e-15` max error away from the jump, and integrates to `1.5` exactly.
+- **Jump-aware piecewise rootfinding** (`roots/piecewise_roots.mbt`): `find_roots_piecewise` solves every piece with `find_roots`, merges/deduplicates at breaks, and rejects pseudo-roots caused by one-sided limits at a jump by verifying `|pf.eval(r)| <= tol * scale`. On a step-shifted linear function with a break at `x = 0.3`, it returns only the true root `x = 0.6`.
+- **Weighted Gauss rules** (`quad/gauss_weighted.mbt`): Golub-Welsch construction of Gauss-Jacobi (`(1-x)^alpha (1+x)^beta` on `[-1, 1]`), Gauss-Laguerre (`exp(-x)` on `[0, inf)`), and Gauss-Hermite (`exp(-x^2)` on `(-inf, inf)`) nodes and weights, with a Lanczos `lgamma` for exact weight normalization. Integrators `quad_gauss_jacobi`, `quad_gauss_laguerre`, `quad_gauss_hermite` and rule accessors `gauss_jacobi_rule`, `gauss_laguerre_rule`, `gauss_hermite_rule` are exposed.
+- **Two-dimensional quadrature** (`quad/quad2d.mbt`): `quad_2d` nests adaptive Gauss-Kronrod in `y` inside adaptive Gauss-Kronrod in `x`, splitting the tolerance budget and propagating the inner error estimate; `QuadResult.evaluations` counts actual scalar integrand calls. `int_0^1 int_0^1 exp(x+y)` reaches error `0` (225 evaluations), and `int_0^pi int_0^(pi/2) sin(x)cos(y)` reaches error `4.44e-16`.
+- **AAA analytic derivative** (`rational/aaa_ext.mbt`): `AaaApprox::eval_deriv` differentiates the barycentric rational representation analytically, including the limiting formula at exact support points. On `1/(1+x)` it reproduces `r'(0) = -1` and `r'(0.37)` to machine precision.
+- **Adversarial audit round 4** (`audit/round4_v03_test.mbt`): six targeted tests covering invalid/NaN/extreme inputs, budget exhaustion, splitting edge cases, jump pseudo-root filtering, weighted-rule parameter bounds/overflow, and `eval_deriv` at support/non-support points.
+- **Runnable example** (`examples/piecewise_and_weighted_quad`): exercises all of the above end to end.
+
+### Coverage (measured with `moon test --target wasm --enable-coverage`)
+
+Every v0.3.0 new/changed module is above 90% line coverage:
+
+| File | Covered |
+|---|---|
+| `quad/quad2d.mbt` | 16/16 (100.0%) |
+| `quad/gauss_weighted.mbt` | 99/101 (98.0%) |
+| `cheb/piecewise.mbt` | 268/284 (94.4%) |
+| `roots/piecewise_roots.mbt` | 35/38 (92.1%) |
+| `rational/aaa_ext.mbt` | 253/281 (90.0%) |
+
+Across the six library packages: **2,391 / 2,497** coverable lines (95.8%);
+including the executable example sources the raw report total is 2,391 / 2,770.
 
 ## What's new in 0.2.0
 
@@ -37,13 +64,18 @@ and `native`).
 
 ```text
 import {
-  "lhw153766-ctrl/cheb-approx@0.2.0",
+  "lhw153766-ctrl/cheb-approx@0.3.0",
 }
 ```
 
+## API selection guide
+
+See [docs/api-guide.md](docs/api-guide.md) for a task-oriented table mapping
+"what are you trying to compute" to the right routine, with runnable snippets.
+
 ## Measured examples
 
-All four examples are self-contained and reproducible from the repository root.
+All five examples are self-contained and reproducible from the repository root.
 
 ### 1. Adaptive calculus, roots, and extrema (`moon run examples/function_calculus`)
 
@@ -104,7 +136,29 @@ Nonlinear Bratu BVP: u'' + exp(u) = 0, u(0)=u(1)=0
    lambda_3 = 7.000000000160928  (err = 1.60928159687046e-10, res = 2.5231053768211237e-14)
 ```
 
-All four examples are self-contained and reproducible from the repository root.
+### 5. Piecewise splitting, weighted Gauss rules, 2D quadrature, and AAA derivatives (`moon run examples/piecewise_and_weighted_quad`)
+
+```text
+1. PiecewiseChebfun auto-splitting (cusp at 0, jump at 0.5)
+   pieces = 17, breaks = 18 points
+   max eval error away from jump = 7.753056504537276e-15
+   integral = 1.5  (exact = 1.5, err = 0)
+   jump-aware rootfinding (pseudo-root at 0.3 filtered):
+     root x = 0.6  (pf.eval = 0)
+2. Weighted Gauss quadrature
+   Jacobi(alpha=1,beta=0) int (1-x) x^4 = 0.39999999999999875  (exact = 0.4, err = 1.27675647831893e-15)
+   Chebyshev int sqrt(1-x^2) = 1.5707963267948968  (exact = pi/2 = 1.5707963267948966, err = 2.220446049250313e-16)
+   Laguerre int_0^inf e^-x cos(x) = 0.49999999999999994  (exact = 0.5, err = 5.551115123125783e-17)
+   Hermite int e^-x^2 cos(x) = 1.3803884470431418  (exact = 1.380388447043143, err = 1.1102230246251565e-15)
+3. quad_2d nested Gauss-Kronrod
+   int_0^1 int_0^1 exp(x+y) = 2.9524924420125593  (exact = 2.9524924420125593, err = 0)
+   converged = true, error_estimate = 8.441418966649302e-14, evals = 225
+   int_0^pi int_0^(pi/2) sin(x)cos(y) = 2.0000000000000004  (exact = 2.0, err = 4.440892098500626e-16)
+4. AAA eval_deriv at exact support point
+   support point z = 0
+   r'(z) = -1, exact = -1, err = 0
+   r'(0.37) = -0.5327934359848686, exact = -0.5327934359848686, err = 0
+```
 
 ## Performance
 
@@ -182,9 +236,11 @@ unchanged. Measured before → after on the same machine (`wasm-gc --release`):
 
 ## Non-goals
 
-- Piecewise smooth ("splitting") multi-domain Chebfun representations (each
-  `Chebfun` is a single smooth Chebyshev expansion on `[a, b]`).
-- 2D/3D Chebyshev tensor approximations or Chebfun2/3.
+- 2D/3D Chebyshev tensor approximations or Chebfun2/3 (2D *quadrature* via
+  `quad_2d` is supported; 2D function representations are not).
+- Multiplication and composition of two `PiecewiseChebfun`s (piecewise
+  differentiation, integration, addition, subtraction, and scaling are
+  supported).
 - Complex-valued domains, contour integrals, or complex AAA poles.
 - Time-dependent PDEs or IVP ODE integrators (see `noweizongqing/numsolve`).
 
