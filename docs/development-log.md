@@ -128,3 +128,74 @@ Expanded `cheb-approx` from 4,605 to **6,558** MoonBit lines (5,276 non-test +
    support point due to a phantom numerical sign change in `D(x)`, degrading
    error to `0.473`. *Fix:* accept each support-point deletion only when the
    refitted residual stays within `max(cleanup_tol * f_scale, 100 * max_error)`.
+
+## Adversarial audit rounds 1–3 (2026-12-23)
+
+Added a test-only `audit/` package with 14 tests across three rounds:
+
+- **Round 1** (`round1_test.mbt`): NaN/Inf endpoints and integrand values,
+  ultra-narrow `[1, 1 + 1e-12]` and huge `[-1e6, 1e6]` domains, constant/zero
+  functions, non-positive/NaN tolerances, and exhausted
+  `max_degree`/`max_level`/`max_iter` budgets returning `converged = false`.
+- **Round 2** (`round2_test.mbt`): cusp/step/pole singularities sitting on
+  Chebyshev-Lobatto nodes, `Chebfun::div` tiny and vanishing denominators,
+  repeated/endpoint/clustered roots, `quad_osc_pair` continuity across the
+  `theta == n` forward/tridiagonal recurrence switch (`15.9/16.0/16.1`,
+  `31.9/32.0/32.1`), and Neumann-Neumann (`lambda = 0` singular shift) plus
+  degenerate Robin eigenvalue BVPs.
+- **Round 3** (`round3_coverage_test.mbt`): targeted coverage of error and
+  fallback branches in `types/`, `cheb/`, `roots/`, `quad/`, `rational/`, and
+  `bvp/`.
+
+Test suite grows from 46 to **60** tests, all passing on `wasm`, `wasm-gc`,
+`js`, and `native`.
+`moon test --enable-coverage` + `moon coverage report -f full_summary` reports
+**1,955 / 2,036** coverable library lines (**96.0%**; `types` 45/45, `cheb`
+357/361, `roots` 214/220, `quad` 551/582, `rational` 413/446, `bvp` 375/382).
+Remaining uncovered lines are defensive sentinels that are unreachable from the
+public API (private helper guards, exact-zero branches, or the large-array
+`probe_clamped` safeguard).
+
+### Real bugs caught during the audit
+
+1. **`quad_tanh_sinh` silently truncated endpoint weights on ultra-narrow
+   domains.** On `[1, 1 + 1e-12]` with constant integrand `3`, the exact
+   integral is `3.000266701747023e-12`, but `quad_tanh_sinh` returned
+   `2.9998771235880757e-12` (relative error `1.3e-4`) while reporting
+   `converged = true` after only 7 evaluations. In `tanh_sinh_pair`, once the
+   double-exponential offset was smaller than `ulp(1.0)`, `xl = a + offset`
+   rounded to `a` and `xr = b - offset` rounded to `b`, so the strict
+   `left_ok = xl > a` / `right_ok = xr < b` checks dropped both samples. The
+   pair returned `(0, 0)`, `c == 0` terminated the base sampling loop early,
+   and roughly `2.6e-4` of the quadrature weight was lost. *Fix:* evaluate the
+   endpoint-rounded samples anyway (non-finite endpoint values are still
+   filtered), so collapsed nodes contribute their weight times `f(a)`/`f(b)`.
+   The audit test now demands relative `1e-10` accuracy on this narrow domain.
+2. **`solve_eigen_bvp` lost all but one eigenvalue on a Neumann-Neumann
+   `lambda = 0` singular shift.** On `-u'' = lambda u` over `[-1, 1]` with
+   Neumann BCs, `k = 3`, `n = 41`, default `shift = 0`, the shifted matrix
+   `M - 0 I` is numerically singular. `dense_solve` accepted a tiny pivot and
+   produced an inverse with norm `~1e16`; EISPACK `hqr` then lost the smaller
+   inverse eigenvalues (the physical modes `lambda = (pi/2)^2, pi^2`) to the
+   `1e16` dynamic range, returning only `[8.45e-15]`. *Fix:* compute the
+   condition estimate `||M||_1 * ||inv(M - sigma I)||_1`; reject shifts above
+   `1e12` and retry with perturbed `sigma`. The result is now
+   `[-1.26e-13, 2.4674011002720233, 9.869604401088667]` with residuals
+   `<= 3.84e-12`.
+
+### Hardening and observations
+
+- `roots/colleague.mbt` `refine_root` now allows up to 96 safeguarded Newton
+  steps and only stops on an exact zero derivative (`dfx == 0.0`), instead of
+  breaking on an absolute `1e-15` derivative floor. Repeated roots are
+  ill-conditioned by nature (roundoff `eps` moves an `m`-fold root by
+  `eps^(1/m)`), so a triple root still converges only to `~3e-6` location
+  accuracy while its residual is `~1e-17`; the audit asserts `1e-5` location
+  and `1e-12` residual.
+- `Chebfun::norm_inf` trims exact trailing zero coefficients on very
+  high-degree (> 4096) arrays before Clenshaw evaluation, avoiding `O(deg^2)`
+  work on sparse high-degree representations without changing values.
+- Coverage audits also exercised `Chebfun::div`'s probe clamp and
+  NonFinite-to-DivisionByZero catch, `standard_chop` plateau/cutoff branches,
+  `barycentric_eval` overflow, all Clenshaw-Curtis/Gauss-Legendre validation
+  paths, and infinite-interval overflow clipping.

@@ -11,8 +11,8 @@ MoonBit. Zero dependencies beyond `moonbitlang/core`; runs identically on
 
 Package `lhw153766-ctrl/cheb-approx@0.2.0`.
 
-5,276 lines of non-test MoonBit across 6 library packages and 4 runnable
-examples, plus 1,282 lines of tests (46 tests passing on `wasm`, `wasm-gc`, `js`,
+5,327 lines of non-test MoonBit across 6 library packages and 4 runnable
+examples, plus 3,163 lines of tests (60 tests passing on `wasm`, `wasm-gc`, `js`,
 and `native`).
 
 ## Packages
@@ -63,10 +63,10 @@ f(x) = sin(5x) * exp(-x) on [0, 2]
 
 ```text
 Singular and improper quadrature benchmark
-  int_0^1 x^(-0.8) dx [Tanh-Sinh] : 5.000000000000002  (err = 1.7763568394002505e-15, evals = 68)
-  int_0^1 ln(x) dx    [Tanh-Sinh] : -0.9999999999999999  (err = 1.1102230246251565e-16, evals = 56)
+  int_0^1 x^(-0.8) dx [Tanh-Sinh] : 5.000000000000002  (err = 1.7763568394002505e-15, evals = 85)
+  int_0^1 ln(x) dx    [Tanh-Sinh] : -0.9999999999999999  (err = 1.1102230246251565e-16, evals = 61)
   int_0^1 ln(x) dx    [QAGS]      : -1.0000000000000002  (err = 2.220446049250313e-16, evals = 945)
-  int_0^1 x^(-1/2) dx [Tanh-Sinh] : 2  (err = 0, evals = 61)
+  int_0^1 x^(-1/2) dx [Tanh-Sinh] : 2  (err = 0, evals = 71)
   int_0^1 x^(-1/2) dx [QAGS]      : 2.0000000000000004  (err = 4.440892098500626e-16, evals = 945)
   int_0^inf e^(-x^2)  [GK inf]    : 0.886226925452758  (err = 1.1102230246251565e-16, evals = 195)
   int_-inf^inf 1/(1+x^2) [GK inf] : 3.141592653589793  (err = 0, evals = 165)

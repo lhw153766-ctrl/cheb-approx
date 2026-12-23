@@ -266,8 +266,38 @@ pub fn solve_eigen_bvp(
       }
     }
     if ok {
-      inv_opt = Some(inv_mat)
-      break
+      // Guard against accepting a numerically singular shift (e.g. sigma == 0
+      // for a Neumann-Neumann problem whose lambda = 0 mode makes
+      // M - sigma I singular). An inverse with condition estimate
+      // ||M||_1 * ||inv||_1 beyond ~1e12 has lost the small inverse
+      // eigenvalues (the far physical modes) to roundoff in hqr, so treat
+      // this shift as unusable and retry with a perturbed sigma.
+      let mut mat_norm = 0.0
+      for j = 0; j < m; j = j + 1 {
+        let mut col_sum = 0.0
+        for i = 0; i < m; i = i + 1 {
+          col_sum = col_sum + Double::abs(mat[i * m + j])
+        }
+        if col_sum > mat_norm {
+          mat_norm = col_sum
+        }
+      }
+      let mut inv_norm = 0.0
+      for i = 0; i < m; i = i + 1 {
+        let mut row_sum = 0.0
+        for j = 0; j < m; j = j + 1 {
+          row_sum = row_sum + Double::abs(inv_mat[i * m + j])
+        }
+        if row_sum > inv_norm {
+          inv_norm = row_sum
+        }
+      }
+      if mat_norm > 0.0 &&
+        @types.is_finite(inv_norm) &&
+        inv_norm * mat_norm <= 1.0e12 {
+        inv_opt = Some(inv_mat)
+        break
+      }
     }
     sigma = shift + (attempt + 1).to_double() * 0.13719283741
   }

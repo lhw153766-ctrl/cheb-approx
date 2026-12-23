@@ -240,10 +240,17 @@ pub fn Chebfun::norm_inf(self : Chebfun) -> Double raise @types.ApproxError {
   } else {
     n
   }
+  // Avoid O(deg^2) work on very high-degree coefficient arrays whose tail is
+  // exact zeros; trimming trailing zeros does not change Clenshaw values.
+  let eval_coeffs = if self.coeffs.length() > 4096 {
+    trim_coeffs(self.coeffs, 0.0)
+  } else {
+    self.coeffs
+  }
   let pts = cheb_points(n_clamped)
   let mut best = 0.0
   for t in pts {
-    let v = Double::abs(clenshaw_eval(self.coeffs, t))
+    let v = Double::abs(clenshaw_eval(eval_coeffs, t))
     if v > best {
       best = v
     }

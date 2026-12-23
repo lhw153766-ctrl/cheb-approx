@@ -251,7 +251,12 @@ pub fn hessenberg_real_eigenvalues(
 }
 
 ///|
-/// Refine a candidate root on `cf` with up to 4 safeguarded Newton steps.
+/// Refine a candidate root on `cf` with safeguarded Newton steps.
+///
+/// Multiple roots converge only linearly under Newton's method (error factor
+/// `(m - 1) / m` for multiplicity `m`), so allow enough iterations for high
+/// multiplicity roots while stopping early once the step underflows relative
+/// to `x` (or `f(x)` is exactly zero).
 fn refine_root(
   cf : @cheb.Chebfun,
   df : @cheb.Chebfun,
@@ -265,24 +270,38 @@ fn refine_root(
   } else {
     x0
   }
-  for _step = 0; _step < 4; _step = _step + 1 {
+  for _step = 0; _step < 96; _step = _step + 1 {
     let fx = cf.eval(x)
-    let dfx = df.eval(x)
-    if Double::abs(dfx) < 1.0e-15 {
+    if fx == 0.0 {
       break
     }
-    let next = x - fx / dfx
+    let dfx = df.eval(x)
+    if dfx == 0.0 {
+      break
+    }
+    let delta = fx / dfx
+    if !@types.is_finite(delta) {
+      break
+    }
+    let next = x - delta
     if !@types.is_finite(next) ||
       next < domain.a - 1.0e-12 * domain.length() ||
       next > domain.b + 1.0e-12 * domain.length() {
       break
     }
-    x = if next < domain.a {
+    let x_next = if next < domain.a {
       domain.a
     } else if next > domain.b {
       domain.b
     } else {
       next
+    }
+    if x_next == x {
+      break
+    }
+    x = x_next
+    if Double::abs(delta) <= 1.0e-15 * (1.0 + Double::abs(x)) {
+      break
     }
   }
   x

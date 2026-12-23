@@ -45,26 +45,21 @@ fn tanh_sinh_pair(
   }
   let xl = a + offset
   let xr = b - offset
-  let left_ok = xl > a
-  let right_ok = xr < b
-  if !left_ok && !right_ok {
-    return (0.0, 0)
-  }
+  // Do not discard nodes whose offset rounds to the endpoint (this happens
+  // on ultra-narrow domains or deep double-exponential tails). They still
+  // carry weight and sample the endpoint value; non-finite endpoint values
+  // (improper endpoint singularities) are filtered below.
   let mut sum = 0.0
   let mut count = 0
-  if left_ok {
-    let fl = f(xl)
-    if @types.is_finite(fl) {
-      sum = sum + fl
-      count = count + 1
-    }
+  let fl = f(xl)
+  if @types.is_finite(fl) {
+    sum = sum + fl
+    count = count + 1
   }
-  if right_ok {
-    let fr = f(xr)
-    if @types.is_finite(fr) {
-      sum = sum + fr
-      count = count + 1
-    }
+  let fr = f(xr)
+  if @types.is_finite(fr) {
+    sum = sum + fr
+    count = count + 1
   }
   (w * sum, count)
 }
